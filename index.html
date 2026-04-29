@@ -178,14 +178,12 @@ select:focus,input:focus{border-color:var(--goldm)}
 </div>
 <div class="syncing" id="sync">Saving...</div>
 
-<!-- History modal -->
 <div class="ov" id="hm" onclick="cmO(event)">
   <div class="mb">
     <div class="mh"><span class="mt" id="hmt">History</span><button class="mcl" onclick="cm()">×</button></div>
     <div class="mby" id="hmb"></div>
   </div>
 </div>
-<!-- Edit modal -->
 <div class="ov" id="em" onclick="ceO(event)">
   <div class="mb" style="max-width:380px">
     <div class="mh"><span class="mt">Edit entry</span><button class="mcl" onclick="cem()">×</button></div>
@@ -199,31 +197,20 @@ select:focus,input:focus{border-color:var(--goldm)}
 </div>
 
 <script>
-// ── JSONBin config ──────────────────────────────────────────────
-const BIN_ID = '69f1eb8136566621a805dca5';
-const API_KEY = '$2a$10$g.t1puNB5zwKfBP0n.kapuUhoYvLxWCY.YYsX78.1U/OtBQocy.re';
-const BIN_URL = 'https://api.jsonbin.io/v3/b/' + BIN_ID;
+const BIN_ID='69f1eb8136566621a805dca5';
+const API_KEY='$2a$10$g.t1puNB5zwKfBP0n.kapuUhoYvLxWCY.YYsX78.1U/OtBQocy.re';
+const BIN_URL='https://api.jsonbin.io/v3/b/'+BIN_ID;
 
-async function loadRemote() {
-  const r = await fetch(BIN_URL + '/latest', {
-    headers: { 'X-Master-Key': API_KEY }
-  });
-  const j = await r.json();
-  return j.record;
+async function loadRemote(){
+  const r=await fetch(BIN_URL+'/latest',{headers:{'X-Master-Key':API_KEY}});
+  const j=await r.json();return j.record;
 }
-async function saveRemote(data) {
+async function saveRemote(data){
   showSync(true);
-  await fetch(BIN_URL, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Master-Key': API_KEY },
-    body: JSON.stringify(data)
-  });
+  await fetch(BIN_URL,{method:'PUT',headers:{'Content-Type':'application/json','X-Master-Key':API_KEY},body:JSON.stringify(data)});
   showSync(false);
 }
-function showSync(on) {
-  document.getElementById('sync').style.display = on ? 'block' : 'none';
-}
-// ───────────────────────────────────────────────────────────────
+function showSync(on){document.getElementById('sync').style.display=on?'block':'none';}
 
 const PW='Biffmesteren';
 let S={members:{},deadline:null,logs:{},reactions:{}};
@@ -232,13 +219,23 @@ let jgc=0,rname='',selSess={},modalCtx={n:null,gi:null},modalRK=null,editT={n:nu
 function sid(s){return String(s).replace(/[^a-zA-Z0-9]/g,'_')}
 function ek(n,gi,idx){return encodeURIComponent(n)+'__'+gi+'__'+idx}
 
+// ── KEY FIX: always sort logs by date ascending before using them ──
+function sortedLogs(name,gi){
+  const logs=((S.logs[name]||{})[gi]||[]).slice();
+  logs.sort(function(a,b){return (a.date||'').localeCompare(b.date||'');});
+  return logs;
+}
+// Write sorted logs back to state (called after any add/edit/delete)
+function normaliseLogs(name,gi){
+  if(!S.logs[name]||!S.logs[name][gi])return;
+  S.logs[name][gi]=sortedLogs(name,gi);
+}
+
 async function boot(){
-  try{ S = await loadRemote(); }catch(e){ console.warn('Load failed',e); }
+  try{S=await loadRemote();}catch(e){console.warn('Load failed',e);}
   ra();
 }
-async function save(){
-  try{ await saveRemote(S); }catch(e){ console.warn('Save failed',e); }
-}
+async function save(){try{await saveRemote(S);}catch(e){console.warn('Save failed',e);}}
 function ra(){updDL();rdBoard();rdJDrop();rdLDrop();rdAdmin();rdRDrop();}
 
 function updDL(){
@@ -261,7 +258,7 @@ function onRC(){rname=document.getElementById('rsel').value;document.getElementB
 function ini(n){return n.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2)}
 function avc(n){const c=['#C8920A','#7C6B3E','#9B7E3A','#C08B30','#A67C35'];let h=0;for(let ch of n)h=(h*31+ch.charCodeAt(0))%c.length;return c[h]}
 function prg(name,gi){
-  const lg=((S.logs[name]||{})[gi]||[]),g=S.members[name].goals[gi];if(!g)return{v:0,p:0};
+  const lg=sortedLogs(name,gi),g=S.members[name].goals[gi];if(!g)return{v:0,p:0};
   let v=g.type==='cumulative'?lg.reduce((s,e)=>s+parseFloat(e.value||0),0):(lg.length?Math.max(...lg.map(e=>parseFloat(e.value||0))):0);
   v=Math.round(v*100)/100;return{v,p:Math.min(100,Math.round(v/g.target*100))};
 }
@@ -276,11 +273,16 @@ function rdBoard(){
     const mem=S.members[name],card=document.createElement('div');card.className='mcard';
     let gh='';
     (mem.goals||[]).forEach((g,gi)=>{
-      const pr=prg(name,gi),al=((S.logs[name]||{})[gi]||[]).slice().reverse(),tl=((S.logs[name]||{})[gi]||[]).length,rec=al.slice(0,3);
+      const pr=prg(name,gi);
+      // Use date-sorted logs; show 3 most recent (end of sorted array)
+      const sl=sortedLogs(name,gi);
+      const rec=sl.slice(-3).reverse(); // last 3 by date, newest first in display
       const bdg=g.type==='cumulative'?'<span class="gbdg bc">Cumulative</span>':'<span class="gbdg bb">Personal best</span>';
       const pl=g.type==='cumulative'?`${pr.v} / ${g.target} ${g.unit} (${pr.p}%)`:`Best: ${pr.v} / ${g.target} ${g.unit} (${pr.p}%)`;
       const sh=rec.map((e,ri)=>{
-        const ai=tl-1-(al.length-rec.length+ri),k=ek(name,gi,ai),cv=rcs(k),m=minis(cv),id='se_'+sid(k);
+        // Find original index in sorted array for stable reaction key
+        const sortedIdx=sl.length-1-ri;
+        const k=ek(name,gi,sortedIdx),cv=rcs(k),m=minis(cv),id='se_'+sid(k);
         return `<div class="se" id="${id}" data-key="${k}" data-name="${encodeURIComponent(name)}" data-gi="${gi}"><span class="sd">${e.date||''}</span><span class="sn">${e.note||'—'}</span><span class="sv">${e.value} ${g.unit}</span><span class="sr">${m}</span></div>`;
       }).join('');
       const sn=sid(name)+'_'+gi;
@@ -347,14 +349,16 @@ function cmO(e){if(e.target===document.getElementById('hm'))cm();}
 function buildHist(name,gi){
   if(mc){try{mc.destroy();}catch(e){}mc=null;}
   const g=S.members[name].goals[gi];
-  const logs=((S.logs[name]||{})[gi]||[]);
-  const ar=logs.slice().reverse();
+  // Use date-sorted logs for chart — oldest to newest left to right
+  const logs=sortedLogs(name,gi);
+  const ar=logs.slice().reverse(); // newest first for the session list below chart
   const labels=logs.map(e=>e.date||'?');
   let cd=[];
   if(g.type==='cumulative'){let cu=0;cd=logs.map(e=>{cu+=parseFloat(e.value||0);return Math.round(cu*100)/100;});}
   else cd=logs.map(e=>parseFloat(e.value||0));
   const sh=ar.length?ar.map((e,ri)=>{
-    const ai=logs.length-1-ri,k=ek(name,gi,ai),cv=rcs(k),m=minis(cv),id='ms_'+sid(k);
+    const sortedIdx=logs.length-1-ri;
+    const k=ek(name,gi,sortedIdx),cv=rcs(k),m=minis(cv),id='ms_'+sid(k);
     return `<div class="hs" id="${id}" data-key="${k}"><span class="sd">${e.date||''}</span><span class="sn" style="flex:1;font-size:11px">${e.note||'—'}</span><span style="font-size:12px;font-weight:500;color:var(--goldd);min-width:50px;text-align:right">${e.value} ${g.unit}</span><span class="sr">${m}</span></div>`;
   }).join(''):'<p style="font-size:12px;color:var(--mu);text-align:center;padding:18px">No entries logged yet.</p>';
   document.getElementById('hmb').innerHTML=`
@@ -486,7 +490,9 @@ function onLNC(){
 }
 function renderLE(){
   const name=document.getElementById('lns').value;if(!name)return;
-  const gi=parseInt(document.getElementById('lgs').value),g=(S.members[name].goals||[])[gi],logs=((S.logs[name]||{})[gi]||[]);
+  const gi=parseInt(document.getElementById('lgs').value),g=(S.members[name].goals||[])[gi];
+  // Show sorted logs, newest first in the list
+  const logs=sortedLogs(name,gi);
   const lec=document.getElementById('lec'),lel=document.getElementById('lel');
   if(!logs.length){lec.style.display='none';return;}
   lec.style.display='block';
@@ -501,14 +507,36 @@ async function saveLog(){
   if(!name||!date||value===''){showAl('lal','Please fill in all fields.','e');return;}
   if(!S.logs[name])S.logs[name]={};if(!S.logs[name][gi])S.logs[name][gi]=[];
   S.logs[name][gi].push({date,value:parseFloat(value),note});
+  normaliseLogs(name,gi); // sort immediately after adding
   await save();document.getElementById('lv2').value='';document.getElementById('ln2').value='';
   showAl('lal','Entry saved! 💪','s');renderLE();rdBoard();
 }
-async function delEnt(en,gi,idx){const name=decodeURIComponent(en);if(!confirm('Delete this entry?'))return;S.logs[name][gi].splice(idx,1);await save();renderLE();rdBoard();}
-function openEd(en,gi,idx){const name=decodeURIComponent(en);editT={n:name,gi,idx};const e=S.logs[name][gi][idx];document.getElementById('ed2').value=e.date||'';document.getElementById('ev2').value=e.value||'';document.getElementById('en2').value=e.note||'';document.getElementById('em').classList.add('on');}
+async function delEnt(en,gi,idx){
+  const name=decodeURIComponent(en);if(!confirm('Delete this entry?'))return;
+  const logs=sortedLogs(name,gi);
+  logs.splice(idx,1);
+  S.logs[name][gi]=logs;
+  await save();renderLE();rdBoard();
+}
+function openEd(en,gi,idx){
+  const name=decodeURIComponent(en);
+  const logs=sortedLogs(name,gi);
+  editT={n:name,gi,idx};
+  const e=logs[idx];
+  document.getElementById('ed2').value=e.date||'';document.getElementById('ev2').value=e.value||'';document.getElementById('en2').value=e.note||'';
+  document.getElementById('em').classList.add('on');
+}
 function cem(){document.getElementById('em').classList.remove('on');}
 function ceO(e){if(e.target===document.getElementById('em'))cem();}
-async function saveEd(){const{n,gi,idx}=editT,date=document.getElementById('ed2').value,value=document.getElementById('ev2').value,note=document.getElementById('en2').value.trim();if(!date||value==='')return;S.logs[n][gi][idx]={date,value:parseFloat(value),note};await save();cem();renderLE();rdBoard();}
+async function saveEd(){
+  const{n,gi,idx}=editT,date=document.getElementById('ed2').value,value=document.getElementById('ev2').value,note=document.getElementById('en2').value.trim();
+  if(!date||value==='')return;
+  const logs=sortedLogs(n,gi);
+  logs[idx]={date,value:parseFloat(value),note};
+  S.logs[n][gi]=logs;
+  normaliseLogs(n,gi); // re-sort after edit in case date changed
+  await save();cem();renderLE();rdBoard();
+}
 
 function unlk(){const p=document.getElementById('bpi').value;if(p===PW){document.getElementById('blk').style.display='none';document.getElementById('bul').style.display='block';if(S.deadline)document.getElementById('dli').value=S.deadline;rdAdmin();}else showAl('bal','Wrong password.','e');}
 async function saveDL(){const d=document.getElementById('dli').value;if(!d)return;S.deadline=d;await save();updDL();showAl('dal','Deadline set! 🏁','s');}
@@ -517,7 +545,6 @@ async function rmMem(en){const name=decodeURIComponent(en);if(!confirm('Remove '
 
 function showAl(id,msg,t){const el=document.getElementById(id);if(!el)return;el.innerHTML=`<div class="al ${t==='s'?'als':'ale'}">${msg}</div>`;setTimeout(()=>{if(el)el.innerHTML='';},3000);}
 
-// Load Chart.js then boot
 (function(){
   var s=document.createElement('script');
   s.src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js';
